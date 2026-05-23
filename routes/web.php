@@ -12,35 +12,39 @@ use App\Http\Controllers\SemesterController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminUserController;
+use App\Http\Controllers\Admin\AdminLokasiController;
+use App\Http\Controllers\Admin\AdminPenanggungJawabController;
+use App\Http\Controllers\Admin\AdminSettingController;
 use Illuminate\Support\Facades\Route;
 
-// Route home / landing page
+// ==================== HALAMAN DEPAN ====================
 Route::get('/', function () {
     return redirect('/login');
 });
 
-// Auth routes (dari Breeze)
+// ==================== ROUTE LOGIN KHUSUS ADMIN ====================
+Route::prefix('admin')->name('admin.')->group(function () {
+    Route::get('/login', [App\Http\Controllers\Auth\AdminLoginController::class, 'showLoginForm'])->name('login');
+    Route::post('/login', [App\Http\Controllers\Auth\AdminLoginController::class, 'login']);
+    Route::post('/logout', [App\Http\Controllers\Auth\AdminLoginController::class, 'logout'])->name('logout');
+});
+
+// ==================== ROUTE AUTHENTIKASI UMUM (BREEZE) ====================
+// File auth.php berisi route login, register, lupa password, dll.
 require __DIR__ . '/auth.php';
 
-// ==================== ROUTE YANG MEMERLUKAN LOGIN TAPI TIDAK PERLU SEMESTER ====================
+// ==================== ROUTE YANG MEMERLUKAN LOGIN TAPI BELUM PASTI SEMESTER ====================
 Route::middleware(['auth'])->group(function () {
-    // Halaman pilih semester (belum ada semester aktif)
     Route::get('/pilih-semester', [SemesterController::class, 'index'])->name('pilih-semester');
-
-    // Route untuk menyimpan pilihan semester dari form biasa (hanya untuk id semester tertentu, tidak termasuk 0)
     Route::post('/pilih-semester', [SemesterController::class, 'store'])->name('pilih-semester.store');
-
-    // Route untuk mengubah semester dari dropdown (AJAX) - mendukung id_semester = 0 (Semua Semester)
     Route::post('/set-semester', [SemesterController::class, 'setActive'])->name('set-semester');
-
-    // Ganti semester (hapus session, redirect ke pilih semester)
     Route::get('/ganti-semester', [SemesterController::class, 'switch'])->name('ganti-semester');
-
-    // API untuk mengambil daftar semester (digunakan oleh dropdown)
     Route::get('/semester/list', [SemesterController::class, 'listJson'])->name('semester.list');
 
-    // ==================== MANAJEMEN SEMESTER (ADMIN) ====================
-    Route::prefix('semester')->name('semester.')->group(function () {
+    // Manajemen Semester (hanya admin)
+    Route::prefix('semester')->name('semester.')->middleware('role:admin')->group(function () {
         Route::get('/', [SemesterController::class, 'daftar'])->name('daftar');
         Route::get('/tambah', [SemesterController::class, 'tambah'])->name('tambah');
         Route::post('/tambah', [SemesterController::class, 'simpan'])->name('simpan');
@@ -50,14 +54,21 @@ Route::middleware(['auth'])->group(function () {
     });
 });
 
-// ==================== ROUTE YANG MEMERLUKAN LOGIN DAN SEMESTER AKTIF ====================
-// Middleware check.semester harus mengizinkan nilai session active_semester_id = 0 (Semua Semester)
-Route::middleware(['auth', 'check.semester'])->group(function () {
+// ==================== PANEL ADMIN (HANYA ROLE ADMIN) ====================
+Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+    Route::resource('users', AdminUserController::class);
+    Route::resource('lokasi', AdminLokasiController::class);
+    Route::resource('penanggung-jawab', AdminPenanggungJawabController::class);
+    Route::get('settings/lab', [AdminSettingController::class, 'labForm'])->name('settings.lab');
+    Route::put('settings/lab', [AdminSettingController::class, 'updateLab'])->name('settings.lab.update');
+});
 
-    // Dashboard
+// ==================== DASHBOARD & APLIKASI UTAMA UNTUK KOORLAP, TEKNISI (DAN ADMIN) ====================
+Route::middleware(['auth', 'role:koorlap,teknisi', 'check.semester'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
-    // ==================== MANAJEMEN BARANG (CRUD) ====================
+    // Barang
     Route::prefix('barang')->name('barang.')->group(function () {
         Route::get('/', [BarangController::class, 'index'])->name('index');
         Route::get('/create', [BarangController::class, 'create'])->name('create');
@@ -67,7 +78,7 @@ Route::middleware(['auth', 'check.semester'])->group(function () {
         Route::delete('/{id}', [BarangController::class, 'destroy'])->name('destroy');
     });
 
-    // ==================== BARANG MASUK ====================
+    // Barang Masuk
     Route::prefix('barang-masuk')->name('barang-masuk.')->group(function () {
         Route::get('/', [BarangMasukController::class, 'index'])->name('index');
         Route::get('/create', [BarangMasukController::class, 'create'])->name('create');
@@ -83,7 +94,7 @@ Route::middleware(['auth', 'check.semester'])->group(function () {
         Route::put('/{id}/kondisi-awal', [BarangMasukController::class, 'updateKondisiAwal'])->name('update-kondisi-awal');
     });
 
-    // ==================== PEMINJAMAN ====================
+    // Peminjaman
     Route::prefix('peminjaman')->name('peminjaman.')->group(function () {
         Route::get('/', [PeminjamanController::class, 'index'])->name('index');
         Route::get('/riwayat', [PeminjamanController::class, 'riwayat'])->name('riwayat');
@@ -93,18 +104,16 @@ Route::middleware(['auth', 'check.semester'])->group(function () {
         Route::get('/{id}/pengembalian', [PeminjamanController::class, 'formPengembalian'])->name('form-pengembalian');
         Route::put('/{id}/pengembalian', [PeminjamanController::class, 'prosesPengembalian'])->name('proses-pengembalian');
         Route::delete('/{id}', [PeminjamanController::class, 'destroy'])->name('destroy');
-
-        // ==================== EKSPOR DETAIL PEMINJAMAN (PDF & CSV) ====================
         Route::get('/{id}/export-detail-pdf', [PeminjamanController::class, 'exportDetailPdf'])->name('export-detail-pdf');
         Route::get('/{id}/export-detail-csv', [PeminjamanController::class, 'exportDetailCsv'])->name('export-detail-csv');
     });
 
-    // ==================== MANAJEMEN STOK ====================
+    // Stok
     Route::prefix('stok')->name('stok.')->group(function () {
         Route::get('/', [StokController::class, 'index'])->name('index');
     });
 
-    // ==================== STOK OPNAME ====================
+    // Stok Opname
     Route::prefix('stok-opname')->name('stok-opname.')->group(function () {
         Route::get('/', [StokOpnameController::class, 'index'])->name('index');
         Route::get('/create', [StokOpnameController::class, 'create'])->name('create');
@@ -113,7 +122,7 @@ Route::middleware(['auth', 'check.semester'])->group(function () {
         Route::delete('/{id}', [StokOpnameController::class, 'destroy'])->name('destroy');
     });
 
-    // ==================== RIWAYAT ====================
+    // Riwayat
     Route::prefix('riwayat')->name('riwayat.')->group(function () {
         Route::get('/stok', [RiwayatController::class, 'stok'])->name('stok');
         Route::get('/kondisi', [RiwayatController::class, 'kondisi'])->name('kondisi');
@@ -123,15 +132,15 @@ Route::middleware(['auth', 'check.semester'])->group(function () {
         Route::get('/peminjaman', [RiwayatController::class, 'peminjaman'])->name('peminjaman');
     });
 
-    // ==================== LAPORAN ====================
+    // Laporan
     Route::prefix('laporan')->name('laporan.')->group(function () {
         Route::get('/', [LaporanController::class, 'index'])->name('index');
         Route::get('/export-pdf/{jenis}', [LaporanController::class, 'exportPdf'])->name('export-pdf');
         Route::get('/export-csv/{jenis}', [LaporanController::class, 'exportCsv'])->name('export-csv');
     });
 
-    // ==================== MANAJEMEN USER (CRUD) ====================
-    Route::prefix('user')->name('user.')->group(function () {
+    // Manajemen User (opsional, sudah ditangani panel admin, namun jika tetap ingin pakai UserController)
+    Route::prefix('user')->name('user.')->middleware('role:admin')->group(function () {
         Route::get('/', [UserController::class, 'index'])->name('index');
         Route::get('/create', [UserController::class, 'create'])->name('create');
         Route::post('/', [UserController::class, 'store'])->name('store');
@@ -140,18 +149,17 @@ Route::middleware(['auth', 'check.semester'])->group(function () {
         Route::delete('/{id}', [UserController::class, 'destroy'])->name('destroy');
     });
 
-    // ==================== PENGATURAN SISTEM ====================
-    Route::prefix('settings')->name('settings.')->group(function () {
+    // Pengaturan Sistem (hanya admin)
+    Route::prefix('settings')->name('settings.')->middleware('role:admin')->group(function () {
         Route::get('/', [SettingController::class, 'index'])->name('index');
         Route::put('/lab', [SettingController::class, 'updateLab'])->name('update.lab');
         Route::put('/notification', [SettingController::class, 'updateNotification'])->name('update.notification');
-        Route::post('/send-notification', [SettingController::class, 'sendNotificationNow'])->name('send-notification'); // <-- TAMBAHKAN INI
+        Route::post('/send-notification', [SettingController::class, 'sendNotificationNow'])->name('send-notification');
     });
 
-    // ==================== PROFIL USER ====================
+    // Profil User (semua role)
     Route::prefix('profile')->name('profile.')->group(function () {
         Route::get('/', [ProfileController::class, 'index'])->name('index');
         Route::put('/', [ProfileController::class, 'update'])->name('update');
-        // Route::delete('/', [ProfileController::class, 'destroy'])->name('destroy'); // opsional
     });
 });

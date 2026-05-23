@@ -10,22 +10,37 @@ class UsersSeeder extends Seeder
 {
     public function run()
     {
-        // Admin developer
-        User::create([
-            'nama' => 'Super Admin Developer',
-            'email' => 'admin@gmail.com',
-            'password' => Hash::make('password123'),
-            'role' => 'admin',
-            'email_verified_at' => now(),
-        ]);
+        // Admin super (pengelola penuh)
+        User::updateOrCreate(
+            ['email' => 'admin@gmail.com'],
+            [
+                'nama' => 'Super Admin Developer',
+                'password' => Hash::make('password123'),
+                'role' => 'admin',
+                'email_verified_at' => now(),
+            ]
+        );
 
-        // Admin penanggung jawab lab (Dr. Ponco Walipranoto)
-        User::create([
-            'nama' => 'Dr. Dra. Umi Rochayati, M.T.',
-            'email' => 'umi@uny.ac.id',
-            'password' => Hash::make('umi123'),
-            'role' => 'admin',
-            'email_verified_at' => now(),
-        ]);
+        // Koordinator Laboratorium (koorlap)
+        User::updateOrCreate(
+            ['email' => 'koorlap@lab.com'],
+            [
+                'nama' => 'Koordinator Lab Elektronika',
+                'password' => Hash::make('koorlap123'),
+                'role' => 'koorlap',
+                'email_verified_at' => now(),
+            ]
+        );
+
+        // Teknisi Laboratorium
+        User::updateOrCreate(
+            ['email' => 'teknisi@lab.com'],
+            [
+                'nama' => 'Teknisi Lab Elektronika',
+                'password' => Hash::make('teknisi123'),
+                'role' => 'teknisi',
+                'email_verified_at' => now(),
+            ]
+        );
     }
 }
